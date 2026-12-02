@@ -25,6 +25,12 @@ export class ChatPage extends LitElement {
   @property({ type: Object }) config?: PanelConfig;
   @property({ type: Array }) conversations: Array<Contact | Channel> = [];
   @property({ type: String }) selectedId: string | null = null;
+  /**
+   * What this page lists: direct conversations (Chat tab) or channels
+   * (Channels tab). Sets the list heading, its empty text and which tab
+   * of the manage dialog the gear opens.
+   */
+  @property({ type: String }) kind: 'direct' | 'channel' = 'direct';
   @property({ type: Boolean }) narrow = false;
   /**
    * The panel-owned `UnreadController`.
@@ -730,6 +736,9 @@ export class ChatPage extends LitElement {
               .unread=${this.unread}
               .unreadCounts=${this.unread.counts}
               .nodePrefix=${this.config?.node_prefix || null}
+              .listTitle=${this._listTitle}
+              .emptyText=${this._emptyText}
+              .showFilters=${false}
               @conversation-selected=${(e: CustomEvent) => {
                 const newId = e.detail.id;
                 if (newId === this.selectedId) {
@@ -768,6 +777,9 @@ export class ChatPage extends LitElement {
           .unread=${this.unread}
           .unreadCounts=${this.unread.counts}
           .nodePrefix=${this.config?.node_prefix || null}
+          .listTitle=${this._listTitle}
+          .emptyText=${this._emptyText}
+          .showFilters=${false}
           @conversation-selected=${(e: CustomEvent) => {
             const newId = e.detail.id;
             if (newId === this.selectedId) {
@@ -1227,8 +1239,18 @@ export class ChatPage extends LitElement {
     return !/^\d+$/.test(this.selectedId);
   }
 
+  private get _listTitle(): string {
+    return this.kind === 'channel' ? 'Channels' : 'Chats';
+  }
+
+  private get _emptyText(): string {
+    return this.kind === 'channel'
+      ? 'No channels'
+      : 'No conversations yet. Open a node in the Nodes tab and choose Message to start one.';
+  }
+
   private _onManageRequested() {
-    this._manageInitialTab = 'contacts';
+    this._manageInitialTab = this.kind === 'channel' ? 'channels' : 'contacts';
     this._manageOpen = true;
   }
 

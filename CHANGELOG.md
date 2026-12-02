@@ -4,6 +4,12 @@ All notable changes to **MeshCore BBS for Home Assistant** are documented here. 
 
 ## [Unreleased]
 
+## [0.8.25] - 2026-12-02
+
+### Changed
+
+- **Chat and Channels are now separate tabs.** The **Chat** tab lists only direct conversations that have messages, most recent first; to start a new one, open the node in the **Nodes** tab and choose *Message*. Channel conversations moved to a new **Channels** tab, between Chat and Devices. Both lists drop the All / Unread / DMs / Channels filter chips, since each shows one kind of conversation; unread badges stay on each row. The gear above the list opens the contacts or channels manager matching the tab.
+
 ## [0.8.24] - 2026-11-13
 
 ### Added

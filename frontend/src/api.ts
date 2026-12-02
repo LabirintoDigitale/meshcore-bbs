@@ -51,6 +51,24 @@ export async function getContacts(
 }
 
 /**
+ * Conversations that have stored messages: conversation key (the
+ * `binary_sensor.…_messages` entity id for direct messages) → timestamp
+ * of the newest message.
+ */
+export async function getConversationActivity(
+  hass: HomeAssistant,
+): Promise<Record<string, string>> {
+  try {
+    const result = await hass.callWS<{ conversations: Record<string, string> }>({
+      type: 'meshcore_bbs/get_conversation_activity',
+    });
+    return result.conversations || {};
+  } catch {
+    return {};
+  }
+}
+
+/**
  * Get list of channels
  */
 export async function getChannels(

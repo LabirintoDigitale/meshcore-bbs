@@ -4009,3 +4009,35 @@ async def test_execute_local_unknown_contact_and_timeout(
     await _call_ws(ws_api.ws_execute_local, hass, conn,
                    {"id": 2, "command": "req_status_sync", "args": {"contact": "Galileo RPT2"}})
     assert [e[1] for e in conn.errors] == ["not_found", "timeout"]
+
+
+# ─── ws_get_conversation_activity ───────────────────────────────────────
+
+
+async def test_ws_get_conversation_activity_lists_conversations_with_messages(
+    hass: HomeAssistant,
+) -> None:
+    store = MagicMock()
+    store.get_message_index.return_value = {
+        "binary_sensor.meshcore_a77aae_c17fab_messages": {
+            "message_count": 3, "last_message_ts": "2026-12-01T10:00:00",
+        },
+        "binary_sensor.meshcore_a77aae_d9ef01_messages": {
+            "message_count": 0, "last_message_ts": "",
+        },
+    }
+    with patch.object(ws_api, "_get_store", return_value=store):
+        conn = _Connection()
+        await _call_ws(ws_api.ws_get_conversation_activity, hass, conn, {"id": 1})
+    assert conn.results[0][1] == {
+        "conversations": {
+            "binary_sensor.meshcore_a77aae_c17fab_messages": "2026-12-01T10:00:00",
+        },
+    }
+
+
+async def test_ws_get_conversation_activity_without_store(hass: HomeAssistant) -> None:
+    with patch.object(ws_api, "_get_store", return_value=None):
+        conn = _Connection()
+        await _call_ws(ws_api.ws_get_conversation_activity, hass, conn, {"id": 1})
+    assert conn.results[0][1] == {"conversations": {}}

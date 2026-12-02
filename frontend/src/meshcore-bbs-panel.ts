@@ -4,7 +4,7 @@ import type { HomeAssistant, PanelConfig, Contact, Channel, MeshCoreDevice } fro
 import type { TraceResult } from './api';
 import { panelStyles } from './styles';
 import { MESHCORE_PRESET, DEFAULT_PANEL_CONFIG } from './constants';
-import { getDevices, getRadioEntries, type RadioEntry, getContacts, getChannels, getUnreadAndLastRead, markConversationRead, removeContact, addContact, traceContact, executeLocal, lastRssiFrom, getPrefs, type TracePathMode } from './api';
+import { getDevices, getRadioEntries, type RadioEntry, getContacts, getChannels, getConversationActivity, getUnreadAndLastRead, markConversationRead, removeContact, addContact, traceContact, executeLocal, lastRssiFrom, getPrefs, type TracePathMode } from './api';
 import { UnreadController } from './chat/unread-controller';
 import './pages/chat-page';
 import './pages/devices-page';
@@ -23,7 +23,7 @@ export class MeshCorePanel extends LitElement {
   @property({ type: Object }) panel?: Record<string, unknown>;
 
   @state() private _config: PanelConfig | null = null;
-  @state() private _activeTab: 'chat' | 'devices' | 'nodes' | 'settings' = 'chat';
+  @state() private _activeTab: 'chat' | 'channels' | 'devices' | 'nodes' | 'settings' = 'chat';
   // managedDevices removed — devices-page.ts fetches its own data
   @state() private _devices: MeshCoreDevice[] = [];
   /** All MeshCore radios incl. disabled ones (for the connect/disconnect chips). */
@@ -31,6 +31,8 @@ export class MeshCorePanel extends LitElement {
   private _radioRetryTimers: number[] = [];
   @state() private _contacts: Contact[] = [];
   @state() private _channels: Channel[] = [];
+  /** Conversation key → newest stored message timestamp (conversations with messages only). */
+  @state() private _activity: Record<string, string> = {};
   @state() private _selectedEntryId: string | null = null;
   @state() private _loading = true;
   @state() private _loadingStarted = false;
@@ -649,6 +651,8 @@ export class MeshCorePanel extends LitElement {
 
     this.hass.connection.subscribeEvents(
       (event: { data?: { entity_id?: string } }) => {
+        // A new message may start a conversation the Chat tab does not list yet.
+        this._loadActivity();
         // Suppress unread updates for the conversation the user is currently viewing
         if (this._activeChatEntityId && event.data?.entity_id === this._activeChatEntityId) {
           return;
@@ -844,6 +848,11 @@ export class MeshCorePanel extends LitElement {
             Chat
           </button>
           <button
+            class=${this._activeTab === 'channels' ? 'active' : ''}
+            @click=${() => (this._activeTab = 'channels')}>
+            Channels
+          </button>
+          <button
             class=${this._activeTab === 'devices' ? 'active' : ''}
             @click=${() => (this._activeTab = 'devices')}>
             Devices
@@ -892,9 +901,24 @@ export class MeshCorePanel extends LitElement {
           <meshcore-bbs-page
             .hass=${this.hass}
             .config=${this._config}
-            .conversations=${[...this._channels, ...this._contacts.filter(c => c.added_to_node)]}
+            kind="direct"
+            .conversations=${this._directConversations()}
             .unread=${this._unread}
             .selectedId=${this._pendingChatTarget}
+            .narrow=${this.narrow}
+            @active-entity-changed=${this._onActiveEntityChanged}
+            @node-action=${this._handleNodeAction}
+            @contacts-changed=${() => this._loadDeviceData()}
+            @channels-changed=${() => this._loadDeviceData()}></meshcore-bbs-page>`;
+      case 'channels':
+        return html`
+          <meshcore-bbs-page
+            .hass=${this.hass}
+            .config=${this._config}
+            kind="channel"
+            .conversations=${this._channels}
+            .unread=${this._unread}
+            .selectedId=${null}
             .narrow=${this.narrow}
             @active-entity-changed=${this._onActiveEntityChanged}
             @node-action=${this._handleNodeAction}
@@ -1048,6 +1072,35 @@ export class MeshCorePanel extends LitElement {
     }
   }
 
+  /**
+   * Chat tab: contacts with stored direct messages, most recent first.
+   * The contact picked with "Message" in the Nodes tab is listed too, so a
+   * new conversation can start before its first message is stored.
+   */
+  private _directConversations(): Contact[] {
+    const node = (this._config?.node_prefix || '').toLowerCase();
+    // Direct-message keys: binary_sensor.meshcore_<radio>_<contact key prefix>_messages
+    const dm = /^binary_sensor\.meshcore_([0-9a-f]+)_([0-9a-f]+)_messages$/;
+    const byKey: Array<[string, string]> = [];
+    for (const [key, ts] of Object.entries(this._activity)) {
+      const m = dm.exec(key);
+      if (m && m[1] === node) byKey.push([m[2], ts]);
+    }
+    const lastTs = (c: Contact) => {
+      const pub = (c.public_key || c.pubkey_prefix || '').toLowerCase();
+      return byKey.find(([k]) => pub.startsWith(k))?.[1];
+    };
+    return this._contacts
+      .filter((c) => lastTs(c) !== undefined || c.pubkey_prefix === this._pendingChatTarget)
+      .sort((a, b) => (lastTs(b) || '\uffff').localeCompare(lastTs(a) || '\uffff'));
+  }
+
+
+  private async _loadActivity() {
+    if (!this.hass) return;
+    this._activity = await getConversationActivity(this.hass);
+  }
+
   private async _loadDeviceData() {
     if (!this.hass || !this._selectedEntryId) return;
 
@@ -1056,6 +1109,7 @@ export class MeshCorePanel extends LitElement {
       const [contacts, channels] = await Promise.all([
         getContacts(this.hass, entryId),
         getChannels(this.hass, entryId),
+        this._loadActivity(),
       ]);
       // Radio switched meanwhile: this list belongs to the other radio.
       if (entryId !== this._selectedEntryId) return;

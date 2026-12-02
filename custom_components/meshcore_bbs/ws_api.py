@@ -483,6 +483,7 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_get_stored_messages)
     websocket_api.async_register_command(hass, ws_get_stored_message_count)
     websocket_api.async_register_command(hass, ws_search_stored_messages)
+    websocket_api.async_register_command(hass, ws_get_conversation_activity)
     websocket_api.async_register_command(hass, ws_get_messages_around)
 
     _LOGGER.debug("Registered MeshCore BBS WebSocket API commands")
@@ -3378,6 +3379,35 @@ def ws_get_stored_message_count(
     connection.send_result(
         msg["id"], {"count": index_entry.get("message_count", 0)}
     )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_bbs/get_conversation_activity",
+    }
+)
+@callback
+def ws_get_conversation_activity(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+) -> None:
+    """Conversations that have stored messages, with their newest timestamp.
+
+    The chat tab lists only direct conversations that have messages, most
+    recent first; this is the store's in-memory index, so it is cheap.
+    """
+    store = _get_store(hass, None)
+    if store is None:
+        connection.send_result(msg["id"], {"conversations": {}})
+        return
+    connection.send_result(msg["id"], {
+        "conversations": {
+            key: entry.get("last_message_ts", "")
+            for key, entry in store.get_message_index().items()
+            if entry.get("message_count", 0) > 0
+        },
+    })
 
 
 @websocket_api.websocket_command(

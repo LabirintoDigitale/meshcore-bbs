@@ -24,6 +24,12 @@ export class ConversationList extends LitElement {
    */
   @property({ type: Object }) unreadCounts: Record<string, number> = {};
   @property({ type: String }) nodePrefix: string | null = null;
+  /** Heading above the list. */
+  @property({ type: String }) listTitle = 'Chats';
+  /** All / Unread / DMs / Channels chips; off when the list holds one kind only. */
+  @property({ type: Boolean }) showFilters = true;
+  /** Shown when the list is empty and the filters are off. */
+  @property({ type: String }) emptyText = 'No conversations yet';
 
   @state() private _activeFilter: ChatFilter = 'all';
   @state() private _filteredConversations: Array<Contact | Channel> = [];
@@ -250,7 +256,8 @@ export class ConversationList extends LitElement {
   updated(changedProperties: Map<string, unknown>) {
     if (
       changedProperties.has('conversations') ||
-      changedProperties.has('_activeFilter')
+      changedProperties.has('_activeFilter') ||
+      changedProperties.has('showFilters')
     ) {
       this._updateFiltered();
     }
@@ -259,7 +266,7 @@ export class ConversationList extends LitElement {
   render() {
     return html`
       <div class="sidebar-header">
-        <span class="sidebar-title">Chats</span>
+        <span class="sidebar-title">${this.listTitle}</span>
         <button
           class="compose-btn"
           title="Manage contacts & channels"
@@ -270,12 +277,13 @@ export class ConversationList extends LitElement {
           </svg>
         </button>
       </div>
-      <div class="filter-bar" role="tablist" aria-label="Conversation filter">
-        ${this._renderFilterBtn('all', 'All')}
-        ${this._renderFilterBtn('unread', 'Unread')}
-        ${this._renderFilterBtn('dms', 'DMs')}
-        ${this._renderFilterBtn('channels', 'Channels')}
-      </div>
+      ${this.showFilters ? html`
+        <div class="filter-bar" role="tablist" aria-label="Conversation filter">
+          ${this._renderFilterBtn('all', 'All')}
+          ${this._renderFilterBtn('unread', 'Unread')}
+          ${this._renderFilterBtn('dms', 'DMs')}
+          ${this._renderFilterBtn('channels', 'Channels')}
+        </div>` : ''}
       <div
         class="conversation-list"
         role="listbox"
@@ -358,6 +366,7 @@ export class ConversationList extends LitElement {
   }
 
   private _emptyMessage(): string {
+    if (!this.showFilters) return this.emptyText;
     switch (this._activeFilter) {
       case 'unread': return 'No unread conversations';
       case 'dms': return 'No direct messages';
@@ -443,6 +452,10 @@ export class ConversationList extends LitElement {
   }
 
   private _updateFiltered() {
+    if (!this.showFilters) {
+      this._filteredConversations = [...this.conversations];
+      return;
+    }
     // Apply category filter
     switch (this._activeFilter) {
       case 'all':
