@@ -4,6 +4,12 @@ All notable changes to **MeshCore BBS for Home Assistant** are documented here. 
 
 ## [Unreleased]
 
+## [0.8.26] - 2026-12-03
+
+### Fixed
+
+- **Reset to flood no longer fails with `no_event_received` when the radio misses the command.** When the companion does not answer the reset, it is sent once more, and if that goes unanswered too the contact is rewritten on the radio with a flood route, which reaches the same result by another command. A refusal from the radio is still shown as before.
+
 ## [0.8.25] - 2026-12-02
 
 ### Changed

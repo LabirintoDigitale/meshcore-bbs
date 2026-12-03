@@ -106,6 +106,48 @@ async def test_reset_to_flood(hass: HomeAssistant, coord) -> None:
 
 
 
+async def test_reset_retries_then_rewrites_contact_as_flood(hass: HomeAssistant, coord) -> None:
+    """An unanswered reset_path is retried, then done with update_contact."""
+    timeout = _Event(_EventType.ERROR, {"reason": "no_event_received"})
+    commands = coord.api.mesh_core.commands
+    commands.reset_path = AsyncMock(return_value=timeout)
+    commands.update_contact = AsyncMock(return_value=_Event(_EventType.OK))
+    conn = _Connection()
+    await _call_ws(route_ws.ws_set_contact_route, hass, conn, {
+        "id": 1, "pubkey_prefix": "1d71d95287fc", "repeaters": [], "reset": True,
+    })
+    assert commands.reset_path.await_count == 2
+    sent = commands.update_contact.await_args.args[0]
+    assert (sent["out_path"], sent["out_path_len"]) == ("", -1)
+    assert conn.results[0][1]["out_path_len"] == -1
+
+
+async def test_reset_second_try_answers(hass: HomeAssistant, coord) -> None:
+    timeout = _Event(_EventType.ERROR, {"reason": "no_event_received"})
+    commands = coord.api.mesh_core.commands
+    commands.reset_path = AsyncMock(side_effect=[timeout, _Event(_EventType.OK)])
+    commands.update_contact = AsyncMock()
+    conn = _Connection()
+    await _call_ws(route_ws.ws_set_contact_route, hass, conn, {
+        "id": 1, "pubkey_prefix": "1d71d95287fc", "repeaters": [], "reset": True,
+    })
+    commands.update_contact.assert_not_awaited()
+    assert conn.results[0][1]["out_path_len"] == -1
+
+
+async def test_reset_refused_is_not_retried(hass: HomeAssistant, coord) -> None:
+    commands = coord.api.mesh_core.commands
+    commands.reset_path = AsyncMock(return_value=_Event(_EventType.ERROR, {"reason": "not_found"}))
+    commands.update_contact = AsyncMock()
+    conn = _Connection()
+    await _call_ws(route_ws.ws_set_contact_route, hass, conn, {
+        "id": 1, "pubkey_prefix": "1d71d95287fc", "repeaters": [], "reset": True,
+    })
+    assert commands.reset_path.await_count == 1
+    commands.update_contact.assert_not_awaited()
+    assert conn.errors
+
+
 async def test_reset_clears_the_sdk_contact_too(hass: HomeAssistant, coord) -> None:
     """reset_path may not touch the SDK's dict: the route must still read as flood."""
     sdk_contact = {**CONTACT, "out_path": "5097", "out_path_len": 1, "out_path_hash_mode": 1}

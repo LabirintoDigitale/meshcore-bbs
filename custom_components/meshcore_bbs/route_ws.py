@@ -66,6 +66,40 @@ def _error_text(result: Any) -> str:
     return str(payload)
 
 
+def _timed_out(result: Any) -> bool:
+    """True when the radio did not answer at all (as opposed to refusing)."""
+    if result is None:
+        return True
+    payload = getattr(result, "payload", None) or {}
+    return _is_error(result) and isinstance(payload, dict) and payload.get(
+        "reason"
+    ) == "no_event_received"
+
+
+async def _reset_route(api: Any, contact: dict) -> Any:
+    """Set *contact* back to flood, coping with a radio that does not answer.
+
+    ``reset_path`` is one attempt with no retry, and its answer can be lost
+    on a busy or Wi-Fi-connected companion. When it goes unanswered it is
+    sent once more, then the contact is rewritten with a flood route
+    (CMD_ADD_UPDATE_CONTACT, out_path_len 255), which reaches the same
+    state by another command. A refusal from the radio is returned as is.
+    """
+    commands = api.mesh_core.commands
+    result = None
+    for _ in range(2):
+        result = await commands.reset_path(contact["public_key"])
+        if not _timed_out(result):
+            return result
+    update = getattr(commands, "update_contact", None)
+    if update is None:
+        return result
+    flood = {**contact, "out_path": "", "out_path_len": -1, "out_path_hash_mode": 0}
+    _LOGGER.debug("reset_path unanswered, rewriting %s with a flood route",
+                  contact.get("adv_name"))
+    return await update(flood)
+
+
 async def _path_hash_mode(api: Any) -> int:
     self_info = getattr(api, "self_info", None) or {}
     mode = self_info.get("path_hash_mode") if isinstance(self_info, dict) else None
@@ -115,7 +149,7 @@ async def ws_set_contact_route(hass, connection, msg):
     try:
         if reset:
             mode = contact.get("out_path_hash_mode", 0)
-            result = await api.mesh_core.commands.reset_path(contact["public_key"])
+            result = await _reset_route(api, contact)
             route_hex, hops = "", -1
         else:
             mode = await _path_hash_mode(api)
