@@ -18,7 +18,11 @@ from .const import DOMAIN, STORAGE_VERSION
 
 STORAGE_KEY_PREFS = "meshcore_bbs.prefs"
 EVENT_PREFS_UPDATED = "meshcore_bbs_prefs_updated"
-DEFAULT_PREFS: dict[str, Any] = {"ignore_channel_unread": False}
+DEFAULT_PREFS: dict[str, Any] = {
+    "ignore_channel_unread": False,
+    # resend a direct message in flood when its direct route got no ACK (flood_retry.py)
+    "dm_flood_retry": True,
+}
 
 
 class PanelPrefs:

@@ -141,6 +141,7 @@ from .route_ws import async_register_route_commands  # noqa: E402
 from .telemetry_ws import async_register_telemetry_commands  # noqa: E402
 from .radio_ws import async_register_radio_commands  # noqa: E402
 from .mbbs_caps import MbbsCaps, async_register_mbbs_commands  # noqa: E402
+from .flood_retry import FloodRetry  # noqa: E402
 
 
 async def async_setup_entry(
@@ -270,6 +271,13 @@ async def async_setup_entry(
             hass, caps.async_probe_loop(), "meshcore_bbs isMBBS probe"
         )
 
+    # Resend undelivered direct messages in flood (turned off in Settings -> Chat).
+    if "flood_retry" not in bucket:
+        bucket["flood_retry"] = FloodRetry(
+            hass,
+            lambda: bool(bucket["prefs"].prefs.get("dm_flood_retry", True)) if "prefs" in bucket else True,
+        )
+
     # Register WS commands once (idempotent registration would be ideal but
     # HA's websocket_api raises on duplicate types — guard with a flag on the
     # domain bucket so multiple config entries don't collide).
@@ -320,6 +328,10 @@ async def async_setup_entry(
     entry.async_on_unload(hass.bus.async_listen(
         EVENT_MESHCORE_DELIVERY_UPDATE,
         _make_delivery_update_handler(hass, entry.entry_id),
+    ))
+    entry.async_on_unload(hass.bus.async_listen(
+        EVENT_MESHCORE_DELIVERY_UPDATE,
+        bucket["flood_retry"].async_handle_delivery,
     ))
     entry.async_on_unload(hass.bus.async_listen(
         EVENT_MESHCORE_CONNECTED,

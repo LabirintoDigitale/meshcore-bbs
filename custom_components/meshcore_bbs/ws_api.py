@@ -1666,11 +1666,12 @@ def parse_basic_reply(data_hex: str, now: float) -> dict:
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_ping_node(hass, connection, msg):
-    """Ping a repeater or room server with the anonymous "basic" request.
+    """Ping a repeater with the anonymous "basic" request.
 
-    No login is needed: the node answers with its clock, through the contact's
-    known path (or zero-hop when it is not a contact). Nodes answer at most 4
-    anonymous requests per 3 minutes.
+    No login is needed: the repeater (firmware v1.12+) answers with its clock,
+    through the contact's known path (or zero-hop when it is not a contact).
+    Nodes answer at most 4 anonymous requests per 3 minutes. Room servers only
+    accept logins as anonymous requests and companions none, so they never answer.
     """
     coordinator = _get_coordinator(hass, msg.get("entry_id"))
     if not coordinator:

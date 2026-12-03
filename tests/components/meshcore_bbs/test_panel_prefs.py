@@ -17,12 +17,13 @@ async def prefs(hass: HomeAssistant) -> PanelPrefs:
 
 
 async def test_defaults_update_and_broadcast(hass: HomeAssistant, prefs: PanelPrefs) -> None:
-    assert prefs.prefs == {"ignore_channel_unread": False}
+    assert prefs.prefs == {"ignore_channel_unread": False, "dm_flood_retry": True}
     seen = []
     hass.bus.async_listen(EVENT_PREFS_UPDATED, lambda e: seen.append(dict(e.data)))
-    assert prefs.update({"ignore_channel_unread": True}) == {"ignore_channel_unread": True}
+    expected = {"ignore_channel_unread": True, "dm_flood_retry": True}
+    assert prefs.update({"ignore_channel_unread": True}) == expected
     await hass.async_block_till_done()
-    assert seen == [{"ignore_channel_unread": True}]
+    assert seen == [expected]
     with pytest.raises(ValueError):
         prefs.update({"nope": True})
 

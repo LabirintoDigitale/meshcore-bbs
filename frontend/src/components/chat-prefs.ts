@@ -72,6 +72,15 @@ export class ChatPrefs extends LitElement {
               opening a channel jumps straight to the newest message. Direct messages are still counted.</p>
           </span>
         </label>
+        <label class="row">
+          <input type="checkbox" .checked=${p?.dm_flood_retry ?? true} ?disabled=${!p || this._saving || !admin}
+            @change=${(e: Event) => this._set({ dm_flood_retry: (e.target as HTMLInputElement).checked })}>
+          <span>
+            Resend undelivered direct messages in flood
+            <p class="sub">When a direct message sent over a fixed route gets no ACK, the route is reset and the
+              message is sent once more in flood. If only the ACK had been lost, the recipient sees it twice.</p>
+          </span>
+        </label>
         ${this._error ? html`<div class="error">${this._error}</div>` : ''}
       </div>
     `;

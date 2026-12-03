@@ -4,6 +4,17 @@ All notable changes to **MeshCore BBS for Home Assistant** are documented here. 
 
 ## [Unreleased]
 
+## [0.8.28] - 2026-12-03
+
+### Added
+
+- **Undelivered direct messages are resent in flood.** After a first exchange, direct messages follow a fixed chain of repeaters; when one of them drops out, every message on that route is lost until the route is reset. Now, when a direct message sent over a fixed route gets no ACK, the route is reset and the same text is sent once more in flood. The bubble says how it went: *No ACK · resending in flood…*, then *delivered in flood* (the route was stale) or *not delivered in flood either* (the contact is probably off or out of reach); the resend itself is tagged *(flood)*. A resend is never resent again. If only the ACK had been lost, the recipient sees the message twice, so it can be turned off in **Settings → Chat → Resend undelivered direct messages in flood** (on by default).
+- **Reachability line on direct chats.** Under the contact's name: how many of the last 10 messages were delivered (and how many only after a flood resend), the contact's current route (flood, direct or N hops) and when it last advertised.
+
+### Changed
+
+- **Ping is offered on repeaters only.** Room servers accept only logins as anonymous requests and companions none, so they never answer it; the button's tooltip now says it needs repeater firmware v1.12 or later.
+
 ## [0.8.27] - 2026-12-03
 
 ### Added

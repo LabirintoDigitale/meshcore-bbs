@@ -85,6 +85,10 @@ export interface StoredMessage {
   ack_received?: boolean;
   repeater_count?: number;
   round_trip_ms?: number;
+  /** This direct message got no ACK and was resent in flood: how that went. */
+  flood_retry?: FloodRetryState;
+  /** This message is the flood resend of that message id. */
+  flood_retry_of?: string;
   /**
    * Inbound region scope, hoisted from the message's rx_log_data entries
    * by the companion store. "*" = global flood (only when the user
@@ -103,8 +107,14 @@ export interface StoredMessage {
 /**
  * Delivery status for messages
  */
+export type FloodRetryState = 'sending' | 'delivered' | 'failed';
+
 export interface DeliveryStatus {
   status: 'pending' | 'waiting' | 'sent' | 'delivered' | 'unconfirmed' | 'failed';
+  /** Got no ACK and was resent in flood: how that went. */
+  floodRetry?: FloodRetryState;
+  /** This message is the flood resend of another one. */
+  floodResend?: boolean;
   repeaterCount?: number;
   ackReceived?: boolean;
   roundTripMs?: number;

@@ -357,9 +357,9 @@ export class NodeDetailDialog extends LitElement {
                         <button class="action-btn" title="Choose the repeaters direct messages go through"
                           @click=${() => { this._routeOpen = true; }}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 3a3 3 0 00-1 5.83V21h2V8.83A3 3 0 006 3zm12 12a3 3 0 00-2.83 2H10v2h5.17A3 3 0 1018 15zM9 7h6a2 2 0 010 4H11a4 4 0 000 8h-1v-2h1a2 2 0 010-4h4a4 4 0 000-8H9z"/></svg>Route</button>
                       ` : html``}
-                      ${prefix && (isRepeater || isRoomServer) ? html`
+                      ${prefix && isRepeater ? html`
                         <button class="action-btn" ?disabled=${this._ping?.busy}
-                          title="Anonymous ping: the node answers with its clock, no password needed (at most 4 per 3 minutes per node)"
+                          title="Anonymous ping: the repeater answers with its clock, no password needed (firmware v1.12+, at most 4 per 3 minutes per node). Room servers and companions do not answer it."
                           @click=${() => this._pingNode()}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 2a8 8 0 110 16 8 8 0 010-16zm0 3a5 5 0 100 10 5 5 0 000-10zm0 2a3 3 0 110 6 3 3 0 010-6z"/></svg>${this._ping?.busy ? 'Pinging…' : 'Ping'}</button>
                       ` : html``}
                       ${prefix && !isClient ? html`
@@ -510,7 +510,7 @@ export class NodeDetailDialog extends LitElement {
     if (changed.has('node')) this._ping = null;   // a result belongs to the node it was asked for
   }
 
-  /** Anonymous "basic" request: a repeater or room server answers with its clock. */
+  /** Anonymous "basic" request: a repeater (v1.12+) answers with its clock. Room servers and companions don't. */
   private async _pingNode() {
     if (!this.hass || !this.node) return;
     const node = this.node;

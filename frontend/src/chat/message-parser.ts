@@ -160,6 +160,8 @@ export function toClientMessage(stored: StoredMessage): ChatMessage {
           repeaterCount: stored.repeater_count,
           roundTripMs: stored.round_trip_ms,
           direct: stored.message_type === 'direct',
+          floodRetry: stored.flood_retry,
+          floodResend: !!stored.flood_retry_of,
         }
       : undefined,
     repeaterCount: stored.repeater_count,

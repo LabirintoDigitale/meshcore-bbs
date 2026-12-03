@@ -408,6 +408,15 @@ export class ChatPage extends LitElement {
       flex-shrink: 1;
     }
 
+    .reach-bar {
+      padding: 4px 16px 6px;
+      font-size: 12px;
+      color: var(--secondary-text-color);
+      border-bottom: 1px solid var(--divider-color, #e0e0e0);
+    }
+    .reach-bar .good { color: var(--success-color, #2e7d32); }
+    .reach-bar .bad { color: var(--error-color, #db4437); }
+
     .chat-header-actions {
       display: flex;
       align-items: center;
@@ -722,6 +731,7 @@ export class ChatPage extends LitElement {
                   <button class="header-action-btn" title="Search messages" aria-label="Search messages" @click=${() => { this._searchOpen = !this._searchOpen; }}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
                 </div>
               </div>
+              ${this._renderReachability()}
               ${this._renderChatArea()}
               ${this._renderBbsPopup()}
             </div>
@@ -804,7 +814,8 @@ export class ChatPage extends LitElement {
               </div>
             </div>
           ` : ''}
-          ${this._renderChatArea()}
+          ${this._renderReachability()}
+              ${this._renderChatArea()}
               ${this._renderBbsPopup()}
         </div>
         ${this._searchOpen ? html`
@@ -1318,6 +1329,45 @@ export class ChatPage extends LitElement {
         @node-add-contact=${(e: Event) => { e.stopPropagation(); forward('add-contact'); }}
         @node-remove-contact=${(e: Event) => { e.stopPropagation(); forward('remove-contact'); }}>
       </meshcore-node-detail-dialog>`;
+  }
+
+  /**
+   * For a DM: how the last direct messages went (a flood resend counts with its
+   * original), the contact's current route and when it last advertised.
+   */
+  private _renderReachability() {
+    const prefix = this._selectedContactPrefix();
+    if (!prefix || !this._messageStore) return '';
+    const contact = this.conversations.find(
+      (c) => 'pubkey_prefix' in c && (c as Contact).pubkey_prefix === prefix,
+    ) as Contact | undefined;
+    const done = this._messageStore.messages
+      .filter((m) => m.isOutgoing && m.deliveryStatus && !m.deliveryStatus.floodResend
+        && m.deliveryStatus.status !== 'pending' && m.deliveryStatus.status !== 'waiting'
+        && m.deliveryStatus.floodRetry !== 'sending')
+      .slice(-10);
+    const delivered = done.filter((m) => {
+      const ds = m.deliveryStatus!;
+      return ds.ackReceived || ds.status === 'delivered' || ds.floodRetry === 'delivered';
+    });
+    const viaFlood = done.filter((m) => m.deliveryStatus!.floodRetry === 'delivered').length;
+
+    const parts: unknown[] = [];
+    if (done.length) {
+      const missed = done.length - delivered.length;
+      parts.push(html`Last ${done.length} sent: <span class="good">${delivered.length} delivered</span>${viaFlood ? ` (${viaFlood} after a flood resend)` : ''}${missed ? html`, <span class="bad">${missed} unconfirmed</span>` : ''}`);
+    }
+    if (contact) {
+      const len = contact.out_path_len;
+      parts.push(len === undefined || len < 0 ? 'route: flood' : len === 0 ? 'route: direct' : `route: ${len} hop${len === 1 ? '' : 's'}`);
+      if (contact.last_advert) {
+        const secs = Math.max(0, Math.floor(Date.now() / 1000) - contact.last_advert);
+        const ago = secs < 3600 ? `${Math.max(1, Math.round(secs / 60))} min` : secs < 172800 ? `${Math.round(secs / 3600)} h` : `${Math.round(secs / 86400)} days`;
+        parts.push(`last advert ${ago} ago`);
+      }
+    }
+    if (!parts.length) return '';
+    return html`<div class="reach-bar" title="Direct messages are confirmed by the recipient's ACK. A fixed route goes stale when a repeater on it drops out; a flood resend then shows whether the contact is still reachable.">${parts.map((p, i) => html`${i ? ' · ' : ''}${p}`)}</div>`;
   }
 
   /** Pubkey prefix of the selected conversation when it is a DM. */

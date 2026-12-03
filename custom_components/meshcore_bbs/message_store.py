@@ -361,6 +361,26 @@ class MessageStore:
                 self._schedule_conversation_save(entity_id)
                 return
 
+    async def annotate_message(self, entity_id: str, message_id: str, **fields: Any) -> bool:
+        """Set extra fields on a stored message, leaving its delivery status alone."""
+        messages = await self._ensure_loaded(entity_id)
+        for m in reversed(messages):
+            if m.get("id") == message_id:
+                m.update(fields)
+                self._conversation_dirty.add(entity_id)
+                self._schedule_conversation_save(entity_id)
+                return True
+        return False
+
+    async def annotate_message_any(self, message_id: str, **fields: Any) -> str | None:
+        """``annotate_message`` for a message whose conversation is unknown."""
+        for entity_id in list(self._message_index.keys()):
+            messages = await self._load_for_search(entity_id)
+            if any(m.get("id") == message_id for m in messages):
+                await self.annotate_message(entity_id, message_id, **fields)
+                return entity_id
+        return None
+
     async def update_message_delivery_any(
         self, message_id: str, status: str, **kwargs: Any
     ) -> str | None:

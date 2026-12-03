@@ -684,6 +684,17 @@ export class MessageStore {
       );
       unsubs.push(unsubDelivery);
 
+      // meshcore_bbs_flood_retry — a direct message got no ACK and is resent in flood
+      const unsubFlood = await this._hass.connection.subscribeEvents(
+        (event: HassEvent) => {
+          if (!event.data.entity_id || this._isLive(event.data.entity_id, entityId)) {
+            this._handleFloodRetry(event.data);
+          }
+        },
+        'meshcore_bbs_flood_retry',
+      );
+      unsubs.push(unsubFlood);
+
       // Switched conversation while subscribing: these belong to the old
       // one — drop them rather than leak them alongside the new ones.
       if (gen !== this._gen) {
@@ -954,11 +965,15 @@ export class MessageStore {
     }
 
     if (msg) {
+      const prev = msg.deliveryStatus;
       msg.deliveryStatus = {
         status: derivedStatus,
         repeaterCount,
         ackReceived,
         roundTripMs,
+        direct: prev?.direct,
+        floodRetry: prev?.floodRetry,
+        floodResend: prev?.floodResend,
       };
       if (repeaterCount !== undefined) {
         msg.repeaterCount = repeaterCount;
@@ -968,6 +983,17 @@ export class MessageStore {
       }
       this._notify();
     }
+  }
+
+  /** Mark a message as resent in flood (or as being the resend), as the backend reports it. */
+  private _handleFloodRetry(eventData: Record<string, unknown>): void {
+    const msg = this._messages.find((m) => m.id === eventData.id);
+    if (!msg) return;
+    const ds: DeliveryStatus = msg.deliveryStatus ?? { status: 'sent', direct: true };
+    if (eventData.flood_retry) ds.floodRetry = eventData.flood_retry as DeliveryStatus['floodRetry'];
+    if (eventData.flood_retry_of) ds.floodResend = true;
+    msg.deliveryStatus = { ...ds };
+    this._notify();
   }
 
   /**

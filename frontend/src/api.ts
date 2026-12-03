@@ -1182,6 +1182,8 @@ export function reloadRadio(hass: HomeAssistant, entryId: string): Promise<{ rel
 export interface PanelPrefs {
   /** Channels show no unread count and open at the newest message. */
   ignore_channel_unread: boolean;
+  /** Resend a direct message in flood when its direct route got no ACK. */
+  dm_flood_retry: boolean;
 }
 
 export function getPrefs(hass: HomeAssistant): Promise<PanelPrefs> {

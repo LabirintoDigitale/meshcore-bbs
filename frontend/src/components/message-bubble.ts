@@ -399,15 +399,26 @@ export class MessageBubble extends LitElement {
       case 'sent':
         // DMs are confirmed by the recipient's ACK; "Unheard" (no repeater
         // echo) only makes sense for channel messages.
-        if (deliveryStatus.direct) return deliveryStatus.ackReceived ? 'Delivered' : 'No ACK';
+        if (deliveryStatus.direct) return this._withFlood(deliveryStatus, deliveryStatus.ackReceived ? 'Delivered' : 'No ACK');
         return repeats > 0 ? 'Repeated' : 'Unheard';
       case 'delivered':
-        return 'Delivered';
+        return this._withFlood(deliveryStatus, 'Delivered');
       case 'failed':
         return 'Failed';
       case 'unconfirmed':
       default:
         return 'Sent';
+    }
+  }
+
+  /** Adds how the flood resend of an unconfirmed direct message went. */
+  private _withFlood(ds: DeliveryStatus, label: string): string {
+    if (ds.floodResend) return `${label} (flood)`;
+    switch (ds.floodRetry) {
+      case 'sending': return `${label} · resending in flood…`;
+      case 'delivered': return `${label} · delivered in flood`;
+      case 'failed': return `${label} · not delivered in flood either`;
+      default: return label;
     }
   }
 
@@ -517,6 +528,10 @@ export class MessageBubble extends LitElement {
                     ? (msg.deliveryStatus.ackReceived || msg.deliveryStatus.status === 'delivered'
                       ? 'ACK received — delivered'
                       : 'No ACK received — the recipient did not confirm (off, out of range or wrong route)')
+                    + (msg.deliveryStatus.floodResend ? ' · flood resend of an unconfirmed message' : '')
+                    + (msg.deliveryStatus.floodRetry === 'delivered' ? ' · the flood resend was delivered: the fixed route was stale'
+                      : msg.deliveryStatus.floodRetry === 'failed' ? ' · the flood resend got no ACK either: the recipient is probably off or out of reach'
+                      : msg.deliveryStatus.floodRetry === 'sending' ? ' · resending in flood…' : '')
                     : (msg.deliveryStatus.repeaterCount ?? 0) > 0
                     ? `${msg.deliveryStatus.repeaterCount} repeater${msg.deliveryStatus.repeaterCount === 1 ? '' : 's'} responded`
                     : 'No repeaters responded'}${!msg.deliveryStatus.direct && msg.deliveryStatus.ackReceived ? ' · ACK received' : ''}${msg.deliveryStatus.roundTripMs ? ` · ${msg.deliveryStatus.roundTripMs}ms RTT` : ''}
