@@ -4,6 +4,12 @@ All notable changes to **MeshCore BBS for Home Assistant** are documented here. 
 
 ## [Unreleased]
 
+## [0.8.27] - 2026-12-03
+
+### Added
+
+- **Nodes → Ping for repeaters and room servers.** A new *Ping* quick action sends the anonymous "basic" request: the node answers with its clock, no password needed, through the contact's known route (or directly when it is not a contact). The dialog shows how long the answer took and whether the node's clock is in sync, or that no reply came. Nodes answer at most 4 such requests per 3 minutes, so a missing reply right after several pings is not necessarily a node that is off. Needs a `meshcore` library that has `req_basic_sync`; with an older one the ping reports that it is not supported.
+
 ## [0.8.26] - 2026-12-03
 
 ### Fixed

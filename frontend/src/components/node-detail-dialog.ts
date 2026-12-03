@@ -22,6 +22,7 @@ export class NodeDetailDialog extends LitElement {
   @property({ type: String }) entryId?: string;
   @state() private _routeOpen = false;
   @state() private _telemetryOpen = false;
+  @state() private _ping: { busy: boolean; ok?: boolean; text?: string } | null = null;
   // Re-render when the BBS radio / selected radio changes.
   protected readonly bbsController = new BbsStateController(this);
 
@@ -166,6 +167,9 @@ export class NodeDetailDialog extends LitElement {
     }
 
     .quick-actions.full { grid-template-columns: 1fr; }
+    .ping-result { margin-top: 8px; font-size: 13px; }
+    .ping-result.ok { color: var(--success-color, #2e7d32); }
+    .ping-result.fail { color: var(--error-color, #db4437); }
 
     .action-btn {
       display: inline-flex;
@@ -353,6 +357,11 @@ export class NodeDetailDialog extends LitElement {
                         <button class="action-btn" title="Choose the repeaters direct messages go through"
                           @click=${() => { this._routeOpen = true; }}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 3a3 3 0 00-1 5.83V21h2V8.83A3 3 0 006 3zm12 12a3 3 0 00-2.83 2H10v2h5.17A3 3 0 1018 15zM9 7h6a2 2 0 010 4H11a4 4 0 000 8h-1v-2h1a2 2 0 010-4h4a4 4 0 000-8H9z"/></svg>Route</button>
                       ` : html``}
+                      ${prefix && (isRepeater || isRoomServer) ? html`
+                        <button class="action-btn" ?disabled=${this._ping?.busy}
+                          title="Anonymous ping: the node answers with its clock, no password needed (at most 4 per 3 minutes per node)"
+                          @click=${() => this._pingNode()}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 2a8 8 0 110 16 8 8 0 010-16zm0 3a5 5 0 100 10 5 5 0 000-10zm0 2a3 3 0 110 6 3 3 0 010-6z"/></svg>${this._ping?.busy ? 'Pinging…' : 'Ping'}</button>
+                      ` : html``}
                       ${prefix && !isClient ? html`
                         <button class="action-btn" @click=${() => this._dispatchEvent('trace')}><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M2 12a2 2 0 104 0 2 2 0 10-4 0zM10 12a2 2 0 104 0 2 2 0 10-4 0zM18 12a2 2 0 104 0 2 2 0 10-4 0zM7 10l3 2-3 2zM15 10l3 2-3 2z"/></svg>Trace</button>
                       ` : html``}
@@ -367,6 +376,7 @@ export class NodeDetailDialog extends LitElement {
                               : html`<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>Add Contact`}</button>`
                         : html``}
                     </div>
+                    ${this._ping && !this._ping.busy ? html`<div class="ping-result ${this._ping.ok ? 'ok' : 'fail'}">${this._ping.text}</div>` : html``}
                   </div>`}
 
                   ${isContact && prefix && bbsState.active ? html`
@@ -494,6 +504,37 @@ export class NodeDetailDialog extends LitElement {
         composed: true,
       })
     );
+  }
+
+  willUpdate(changed: Map<string, unknown>) {
+    if (changed.has('node')) this._ping = null;   // a result belongs to the node it was asked for
+  }
+
+  /** Anonymous "basic" request: a repeater or room server answers with its clock. */
+  private async _pingNode() {
+    if (!this.hass || !this.node) return;
+    const node = this.node;
+    const key = ('public_key' in node && node.public_key) ? String(node.public_key) : node.pubkey_prefix;
+    this._ping = { busy: true };
+    try {
+      const res = await this.hass.callWS<{ ok: boolean; rtt_ms?: number; clock_offset_s?: number | null }>({
+        type: 'meshcore_bbs/ping_node',
+        ...(this.entryId ? { entry_id: this.entryId } : {}),
+        public_key: key,
+      });
+      if (this.node !== node) return;
+      if (!res.ok) {
+        this._ping = { busy: false, ok: false, text: 'No reply (the node may be off, out of reach, or already answered 4 pings in 3 minutes)' };
+        return;
+      }
+      const secs = ((res.rtt_ms ?? 0) / 1000).toFixed(1);
+      const off = res.clock_offset_s;
+      const clock = off == null ? '' : Math.abs(off) <= 5 ? ' · clock in sync'
+        : ` · clock ${Math.abs(off) >= 3600 ? `${Math.round(Math.abs(off) / 3600)} h` : Math.abs(off) >= 60 ? `${Math.round(Math.abs(off) / 60)} min` : `${Math.abs(off)} s`} ${off > 0 ? 'ahead' : 'behind'}`;
+      this._ping = { busy: false, ok: true, text: `Replied in ${secs} s${clock}` };
+    } catch (err: any) {
+      if (this.node === node) this._ping = { busy: false, ok: false, text: `Ping failed: ${err?.message || err}` };
+    }
   }
 
   private _dispatchEvent(action: string) {

@@ -4041,3 +4041,49 @@ async def test_ws_get_conversation_activity_without_store(hass: HomeAssistant) -
         conn = _Connection()
         await _call_ws(ws_api.ws_get_conversation_activity, hass, conn, {"id": 1})
     assert conn.results[0][1] == {"conversations": {}}
+
+
+# ─── ping_node (anonymous "basic" request) ──────────────────────────────
+
+
+def test_parse_basic_reply_reads_clock_and_features() -> None:
+    data = (b"\x01\x02\x03\x04" + (1_800_000_100).to_bytes(4, "little") + b"\x01").hex()
+    assert ws_api.parse_basic_reply(data, 1_800_000_000.7) == {
+        "clock": 1_800_000_100, "clock_offset_s": 100, "features": 1,
+    }
+    assert ws_api.parse_basic_reply("zz", 0)["clock"] is None   # garbage is not an error
+
+
+async def test_ws_ping_node_contact_reply(hass: HomeAssistant, coordinator: MagicMock) -> None:
+    contact = {"public_key": "a040555be054" + "00" * 26}
+    coordinator.api.mesh_core.get_contact_by_key_prefix = MagicMock(return_value=contact)
+    reply = (b"tag!" + (1_800_000_000).to_bytes(4, "little") + b"\x00").hex()
+    coordinator.api.mesh_core.commands.req_basic_sync = AsyncMock(return_value={"data": reply})
+    conn = _Connection()
+    await _call_ws(ws_api.ws_ping_node, hass, conn, {"id": 1, "public_key": "A040555BE054"})
+    coordinator.api.mesh_core.commands.req_basic_sync.assert_awaited_once_with(contact)
+    result = conn.results[0][1]
+    assert result["ok"] is True and result["clock"] == 1_800_000_000 and "rtt_ms" in result
+
+
+async def test_ws_ping_node_no_reply(hass: HomeAssistant, coordinator: MagicMock) -> None:
+    coordinator.api.mesh_core.get_contact_by_key_prefix = MagicMock(return_value=None)
+    coordinator.api.mesh_core.commands.req_basic_sync = AsyncMock(return_value=None)
+    conn = _Connection()
+    await _call_ws(ws_api.ws_ping_node, hass, conn, {"id": 1, "public_key": "ab" * 32})
+    coordinator.api.mesh_core.commands.req_basic_sync.assert_awaited_once_with("ab" * 32)
+    assert conn.results[0][1] == {"ok": False}
+
+
+async def test_ws_ping_node_unknown_prefix_needs_full_key(hass: HomeAssistant, coordinator: MagicMock) -> None:
+    coordinator.api.mesh_core.get_contact_by_key_prefix = MagicMock(return_value=None)
+    conn = _Connection()
+    await _call_ws(ws_api.ws_ping_node, hass, conn, {"id": 1, "public_key": "a040555be054"})
+    assert conn.errors[0][1] == "not_found"
+
+
+async def test_ws_ping_node_old_library(hass: HomeAssistant, coordinator: MagicMock) -> None:
+    del coordinator.api.mesh_core.commands.req_basic_sync
+    conn = _Connection()
+    await _call_ws(ws_api.ws_ping_node, hass, conn, {"id": 1, "public_key": "ab" * 32})
+    assert conn.errors[0][1] == "not_supported"

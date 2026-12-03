@@ -454,6 +454,7 @@ def async_register_ws_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_device_config)
     websocket_api.async_register_command(hass, ws_execute_local)
     websocket_api.async_register_command(hass, ws_execute_remote)
+    websocket_api.async_register_command(hass, ws_ping_node)
     websocket_api.async_register_command(hass, ws_set_channel)
     websocket_api.async_register_command(hass, ws_remove_channel)
 
@@ -1639,6 +1640,68 @@ def remote_device_lock(prefix: str) -> asyncio.Lock:
 def seconds_since_remote_command(prefix: str) -> float:
     sent = _last_remote_command.get(_device_key(prefix))
     return float("inf") if sent is None else time.monotonic() - sent
+
+
+def parse_basic_reply(data_hex: str, now: float) -> dict:
+    """Decode a node's answer to the anonymous "basic" request: tag(4), its clock(4), features(1)."""
+    try:
+        data = bytes.fromhex(data_hex or "")
+    except ValueError:
+        data = b""
+    clock = int.from_bytes(data[4:8], "little") if len(data) >= 8 else None
+    return {
+        "clock": clock,
+        "clock_offset_s": None if clock is None else clock - int(now),
+        "features": data[8] if len(data) > 8 else None,
+    }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "meshcore_bbs/ping_node",
+        vol.Optional("entry_id"): str,
+        vol.Required("public_key"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ping_node(hass, connection, msg):
+    """Ping a repeater or room server with the anonymous "basic" request.
+
+    No login is needed: the node answers with its clock, through the contact's
+    known path (or zero-hop when it is not a contact). Nodes answer at most 4
+    anonymous requests per 3 minutes.
+    """
+    coordinator = _get_coordinator(hass, msg.get("entry_id"))
+    if not coordinator:
+        connection.send_error(msg["id"], "not_found", "No MeshCore coordinator found")
+        return
+    key = "".join(ch for ch in msg["public_key"].lower() if ch in "0123456789abcdef")
+    if len(key) < 12:
+        connection.send_error(msg["id"], "invalid_format", "Public key or 12-character prefix required")
+        return
+    commands = coordinator.api.mesh_core.commands
+    if not hasattr(commands, "req_basic_sync"):
+        connection.send_error(msg["id"], "not_supported", "The installed meshcore library cannot send an anonymous ping")
+        return
+    contact = coordinator.api.mesh_core.get_contact_by_key_prefix(key[:12])
+    destination = contact if contact else (key if len(key) == 64 else None)
+    if destination is None:
+        connection.send_error(msg["id"], "not_found", "Full public key needed for a node that is not a contact")
+        return
+    try:
+        async with remote_device_lock(key):
+            started = time.monotonic()
+            payload = await commands.req_basic_sync(destination)
+            rtt = time.monotonic() - started
+        if not payload:
+            connection.send_result(msg["id"], {"ok": False})
+            return
+        result = {"ok": True, "rtt_ms": int(rtt * 1000)}
+        result.update(parse_basic_reply(payload.get("data", ""), time.time()))
+        connection.send_result(msg["id"], result)
+    except Exception as ex:
+        _ws_send_error_safe(connection, msg["id"], ex, handler=f"ws_ping_node({key[:12]!r})")
 
 
 class RemoteCommandError(Exception):
