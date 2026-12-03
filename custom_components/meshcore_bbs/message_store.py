@@ -361,6 +361,14 @@ class MessageStore:
                 self._schedule_conversation_save(entity_id)
                 return
 
+    async def get_message(self, entity_id: str, message_id: str) -> dict | None:
+        """The stored message with this id in the conversation, or None."""
+        messages = await self._ensure_loaded(entity_id)
+        for m in reversed(messages):
+            if m.get("id") == message_id:
+                return m
+        return None
+
     async def annotate_message(self, entity_id: str, message_id: str, **fields: Any) -> bool:
         """Set extra fields on a stored message, leaving its delivery status alone."""
         messages = await self._ensure_loaded(entity_id)

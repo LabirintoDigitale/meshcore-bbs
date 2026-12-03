@@ -626,6 +626,21 @@ def _make_delivery_update_handler(hass: HomeAssistant, entry_id: str):
         else:
             status = "sent" if data.get("ack_received") else "pending"
 
+        # Upstream fires two non-progressive updates for a direct message, both
+        # without ACK until one arrives: when the radio takes it, and when the
+        # ACK wait ends. The second is the final "no ACK" ("sent", shown as No
+        # ACK); left at "pending" the bubble would say "Waiting..." for good.
+        if (
+            status == "pending"
+            and data.get("message_type") == "direct"
+            and data.get("entity_id")
+        ):
+            stored_msg = await store.get_message(
+                conversation_key(hass, data["entity_id"], data.get("channel_idx")), msg_id
+            )
+            if stored_msg is not None and stored_msg.get("delivery_status") == "pending":
+                status = "sent"
+
         kwargs: dict[str, Any] = {}
         for k in ("rx_log_data", "repeater_count", "ack_received"):
             if k in data:

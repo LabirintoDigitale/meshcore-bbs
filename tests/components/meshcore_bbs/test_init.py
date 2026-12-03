@@ -63,6 +63,7 @@ def mock_store() -> MagicMock:
     s.update_message_delivery = AsyncMock()
     s.update_message_rx_data = AsyncMock()
     s.update_message_delivery_any = AsyncMock(return_value=None)
+    s.get_message = AsyncMock(return_value=None)
     s.cleanup_old_messages = AsyncMock()
     s.async_unload = AsyncMock()
     return s
@@ -362,6 +363,38 @@ async def test_message_handler_outgoing_does_not_fire_unread(
 
 
 # ─── _make_delivery_update_handler ─────────────────────────────────────
+
+
+async def test_delivery_handler_second_no_ack_update_is_final(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_store: MagicMock,
+) -> None:
+    """A direct message's second update without ACK is the final No ACK, not "pending" for good."""
+    handler = _make_delivery_update_handler(hass, config_entry.entry_id)
+    update = {"send_id": "s1", "entity_id": "binary_sensor.alice", "message_type": "direct",
+              "outgoing": True, "ack_received": False, "progressive": False}
+
+    mock_store.get_message.return_value = {"id": "s1", "delivery_status": "sent"}
+    await handler(_make_event(update))                      # radio took it: waiting
+    assert mock_store.update_message_delivery.await_args.args[2] == "pending"
+
+    mock_store.get_message.return_value = {"id": "s1", "delivery_status": "pending"}
+    await handler(_make_event(update))                      # ACK wait over: no ACK
+    assert mock_store.update_message_delivery.await_args.args[2] == "sent"
+
+
+async def test_delivery_handler_channel_no_ack_stays_pending(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_store: MagicMock,
+) -> None:
+    """Only direct messages are finalised this way."""
+    handler = _make_delivery_update_handler(hass, config_entry.entry_id)
+    mock_store.get_message.return_value = {"id": "s1", "delivery_status": "pending"}
+    await handler(_make_event({"send_id": "s1", "entity_id": "binary_sensor.ch", "message_type": "channel",
+                               "ack_received": False, "progressive": False}))
+    assert mock_store.update_message_delivery.await_args.args[2] == "pending"
 
 
 async def test_delivery_handler_with_explicit_status_and_entity_id(

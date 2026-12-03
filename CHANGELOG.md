@@ -4,6 +4,12 @@ All notable changes to **MeshCore BBS for Home Assistant** are documented here. 
 
 ## [Unreleased]
 
+## [0.8.29] - 2026-12-03
+
+### Fixed
+
+- **Unconfirmed direct messages no longer stay on "Waiting…" for good.** Recent versions of the meshcore integration report a direct message twice without ACK until one arrives (when the radio takes it, and when the ACK wait ends); the second update was stored as "waiting" instead of the final *No ACK*. It is now stored as *No ACK*, and messages already stored that way show *No ACK* once they are more than 5 minutes old. The reachability line on direct chats counts them as unconfirmed.
+
 ## [0.8.28] - 2026-12-03
 
 ### Added

@@ -38,6 +38,14 @@ describe('flood resend of unconfirmed direct messages', () => {
     expect(toClientMessage(stored({})).deliveryStatus?.floodResend).toBe(false);
   });
 
+  it('shows a direct message stuck at "pending" for long as No ACK, a fresh one as waiting', () => {
+    const old = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const fresh = new Date(Date.now() - 30 * 1000).toISOString();
+    expect(toClientMessage(stored({ delivery_status: 'pending', timestamp: old })).deliveryStatus?.status).toBe('sent');
+    expect(toClientMessage(stored({ delivery_status: 'pending', timestamp: fresh })).deliveryStatus?.status).toBe('pending');
+    expect(toClientMessage(stored({ delivery_status: 'pending', timestamp: old, message_type: 'channel' })).deliveryStatus?.status).toBe('pending');
+  });
+
   it('says the original was delivered after the flood resend', async () => {
     const text = await statusText({ status: 'sent', direct: true, ackReceived: false, floodRetry: 'delivered' });
     expect(text).toContain('No ACK · delivered in flood');

@@ -139,6 +139,9 @@ export function deriveFloodScope(
 /**
  * Convert a StoredMessage from the backend into a ChatMessage for the UI.
  */
+/** A direct message still "pending" after this long got its final no-ACK update (or never will). */
+const STALE_PENDING_MS = 5 * 60 * 1000;
+
 export function toClientMessage(stored: StoredMessage): ChatMessage {
   // Prefer the backend-hoisted top-level scope; fall back to deriving from
   // rx_log_data for records stored before the hoist ran.
@@ -155,7 +158,10 @@ export function toClientMessage(stored: StoredMessage): ChatMessage {
     rxLogData: stored.rx_log_data,
     deliveryStatus: stored.delivery_status
       ? {
-          status: stored.delivery_status as DeliveryStatus['status'],
+          // Older versions left unconfirmed DMs at "pending" forever: show them as No ACK.
+          status: (stored.delivery_status === 'pending' && stored.message_type === 'direct' && stored.outgoing
+            && Date.now() - new Date(stored.timestamp).getTime() > STALE_PENDING_MS
+            ? 'sent' : stored.delivery_status) as DeliveryStatus['status'],
           ackReceived: stored.ack_received,
           repeaterCount: stored.repeater_count,
           roundTripMs: stored.round_trip_ms,
